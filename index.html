@@ -37,8 +37,15 @@ function zoom(f,x=v[0]+v[2]/2,y=v[1]+v[3]/2){const w=Math.min(1020,Math.max(100,
 const pt=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(m.getScreenCTM().inverse());
 $('in').onclick=()=>zoom(.65);$('out').onclick=()=>zoom(1.5);$('re').onclick=()=>{v=[...full];draw()};
 m.addEventListener('wheel',e=>{e.preventDefault();const p=pt(e);zoom(e.deltaY<0?.85:1.18,p.x,p.y)},{passive:false});
-let a;m.onpointerdown=e=>{if(e.target.tagName!=='circle'){a=pt(e);m.setPointerCapture(e.pointerId)}};
-m.onpointermove=e=>{if(a){const p=pt(e);v[0]+=a.x-p.x;v[1]+=a.y-p.y;draw()}};m.onpointerup=m.onpointercancel=()=>a=null;
+const P=new Map();
+m.onpointerdown=e=>{P.set(e.pointerId,{x:e.clientX,y:e.clientY});if(P.size>1)P.forEach((q,i)=>{try{m.setPointerCapture(i)}catch(x){}});else if(e.target.tagName!=='circle')m.setPointerCapture(e.pointerId)};
+const at=q=>new DOMPoint(q.x,q.y).matrixTransform(m.getScreenCTM().inverse());
+const mid=()=>{const [q,r=q]=[...P.values()];return{x:(q.x+r.x)/2,y:(q.y+r.y)/2,d:Math.hypot(q.x-r.x,q.y-r.y)}};
+m.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;if(P.size===1&&e.target.tagName==='circle')return;
+const before=mid();P.set(e.pointerId,{x:e.clientX,y:e.clientY});const now=mid();
+const f=at(before),t=at(now);v[0]+=f.x-t.x;v[1]+=f.y-t.y;draw();
+if(before.d&&now.d){const c=at(now);zoom(before.d/now.d,c.x,c.y)}};
+const lift=e=>P.delete(e.pointerId);m.onpointerup=m.onpointercancel=lift;addEventListener('pointerup',lift);addEventListener('pointercancel',lift);
 let only=false,F=new Set(),saved=true;const KEY='skigebiete-favoriten';
 try{F=new Set(JSON.parse(localStorage.getItem(KEY)||'[]'))}catch(e){saved=false}
 const hint=$('info').innerHTML;[...new Set(R.map(r=>r[3]))].forEach(s=>$('fs').append(new Option(s)));
@@ -53,7 +60,9 @@ $('fr').onclick=()=>{$('q').value=$('fk').value=$('fs').value='';only=false;$('f
 addEventListener('resize',draw);draw();
 
 const paint=()=>dots.forEach(d=>d.c.classList.toggle('fav',F.has(d.n)));
-const basePick=pick;pick=function(c,n,s){basePick(c,n,s);const b=document.createElement('button');
+const basePick=pick;pick=function(c,n,s){basePick(c,n,s);const go=document.createElement('a');go.target='_blank';go.rel='noopener';go.textContent='Route mit Google Maps';
+go.href='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent('Skigebiet '+n.replace(/[()]/g,'')+', '+s+', Österreich');
+const line=document.createElement('p');line.append(go);$('info').append(line);const b=document.createElement('button');
 const label=()=>{b.textContent=F.has(n)?'★ Favorit entfernen':'☆ Als Favorit speichern';b.setAttribute('aria-pressed',F.has(n))};
 b.onclick=()=>{F.has(n)?F.delete(n):F.add(n);try{localStorage.setItem(KEY,JSON.stringify([...F]))}catch(e){saved=false}
 paint();label();if(!saved)b.textContent+=' (nur bis zum Schließen)';if(only)filter()};label();$('info').append(b)};
